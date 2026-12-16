@@ -190,5 +190,4 @@ Phases 1 and 2 were merged first, between November 26 and December 9. The rest, 
 
 - Qualif and recette still have to be deployed with the new setup, through their usual workflows.
 - The downstream check of common should become required on its `develop` branch.
-- The [Development Environment](../srv-dev/) and [Deployment](../deployment/) pages still describe the previous setup and need to be rewritten.
 - The PostgreSQL backup image (a Dockerfile and four small scripts) is still in srv-dev; it can move to its own repository if it grows.
