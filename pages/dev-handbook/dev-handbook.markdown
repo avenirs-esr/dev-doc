@@ -13,7 +13,9 @@ order: 4000
 - [Backend](#backend)
   - [Languages and Frameworks](#languages-and-frameworks)
   - [Tools](#tools)
+    - [Docker](#docker)
     - [Sdkman: Java & Maven version management](#sdkman-java--maven-version-management)
+    - [GitHub Packages access](#github-packages-access)
     - [Nvm: Node version management](#nvm-node-version-management)
   - [Developer's agreements](#developers-agreements)
     - [Code style](#code-style)
@@ -37,10 +39,10 @@ order: 4000
   - [Commitlint & husky](#commitlint--husky)
 - [Clean Code Checklist](#clean-code-checklist-cf-uncle-bob)
 - [Development environment](#development-environment)
+  - [Install](#install)
+  - [Daily commands](#daily-commands)
+  - [Work on a component](#work-on-a-component)
 - [Deployment](#deployment)
-  - [Environments](#environments)
-  - [Self-hosted runners](#self-hosted-runners)
-  - [Continuous Deployment](#continuous-deployment)
 - [TODOs](#todos)
 
 ## Introduction[⇧](#table-of-contents) 
@@ -58,6 +60,10 @@ The project follows a microservice and feature-based architecture to keep the co
 
 ### Tools
 
+#### Docker
+
+The whole platform runs in Docker: install Docker with Compose v2 (Docker Desktop on macOS and Windows, Docker Engine on Linux). The images are published for linux/amd64 and linux/arm64, so Apple Silicon machines run them natively. Docker is the only tool needed to run the platform; the tools below are needed to work on the code of a component.
+
 #### Sdkman: Java & Maven version management
 
 [Sdkman](https://sdkman.io/){:target="_blank"} can help to manage the version of different tools.
@@ -72,33 +78,58 @@ curl -s "https://get.sdkman.io" | bash
 cat $HOME/.sdkman/etc/config
 sdkman_auto_env=true
 ```
-**Note:**To run skdman (you need to restart your terminal after the installation).
+**Note:** restart your terminal after the installation.
 
 **Exemple of configuration file: .sdkmanrc**
 ```
 cat .sdkmanrc
 # Enable auto-env through the sdkman_auto_env config
 # Add key=value pairs of SDKs to use below
-java=21.0.4-oracle
-maven=3.9.8  # Ajoute apres
+java=25.0.4-oracle
+maven=3.9.9
 ```
 
-**To run skdman (you need to restart your terminal after the installation):**
+**Install the versions of the `.sdkmanrc` of a repository:**
 ```
 sdk env install
 ```
+
+#### GitHub Packages access
+
+The Java services depend on [avenirs-portfolio-common](https://github.com/avenirs-esr/avenirs-portfolio-common){:target="_blank"}, a Maven library published on GitHub Packages. GitHub Packages requires a token even to read, so once per machine:
+
+1. Create a GitHub token (classic) with the `read:packages` scope only.
+2. Declare it in `~/.m2/settings.xml`, with the server id `github`:
+
+```xml
+<settings>
+  <servers>
+    <server>
+      <id>github</id>
+      <username>YOUR_GITHUB_LOGIN</username>
+      <password>YOUR_TOKEN</password>
+    </server>
+  </servers>
+</settings>
+```
+
+- By default a service builds with the latest release of common (`[1.0,)`), published automatically on each merge into the `develop` branch of common.
+- To build against a branch of common, published as `<branch>-SNAPSHOT` by its CI: `./mvnw verify -Davenirs-common.version=<branch>-SNAPSHOT`.
+- To build the image of a service locally: `docker build --secret id=maven_settings,src=$HOME/.m2/settings.xml -t ghcr.io/avenirs-esr/<service>:local .`
+
+Never commit this file or the token.
  
-#### Nvm: Node version management**
+#### Nvm: Node version management
 
 [Nvm](https://github.com/nvm-sh/nvm) can help to manage node.js version.<br/>
 Switching to the target version can be automated by adding this snippet in .bashrc file.
 
-For a coordinated Node.js upgrade across DSAV, Cofolio, Cofolio Backoffice, shared workflows, and Docker builders, follow the [Node.js version upgrades procedure](../devops/#nodejs-version-upgrades).
+For a coordinated Node.js upgrade across DSAV, Cofolio, Cofolio Backoffice, shared workflows, and the front Docker images, follow the [Node.js version upgrades procedure](../devops/#nodejs-version-upgrades).
 
 **Exemple of configuration file: .nvmrc**
 ```
-cat .nvmrc 
-v22.14.0
+cat .nvmrc
+26
 ```
 
 **Bash sample to automate the version switch:**
@@ -427,208 +458,80 @@ In order to facilitate the commit with command line, [commitlint](https://github
 
 10. Regular refactoring: refactoring is part of the development cycle (Use barrels for ts).
 
-## Development environment[⇧](#table-of-contents) 
-The development environment can be installed with docker compose. It deploys the services needed for the development: authentication, databases, API Manager, etc.
-- [Repository: srv-dev](https://github.com/avenirs-esr/srv-dev){:target="_blank"}
-- [Installation notes: Readme](https://github.com/avenirs-esr/srv-dev/tree/main#readme){:target="_blank"}
+## Development environment[⇧](#table-of-contents)
+
+The whole platform (gateway, CAS, Java services, fronts, PostgreSQL, Valkey, OpenSearch, MinIO) runs locally with Docker Compose, from [srv-dev](https://github.com/avenirs-esr/srv-dev){:target="_blank"}. srv-dev builds nothing: it pulls the images published by each repository, the same ones as on the servers. How it is organized: [Development Environment](../srv-dev/); reference: [srv-dev README](https://github.com/avenirs-esr/srv-dev#readme){:target="_blank"}.
+
+### Install
+
+Prerequisites: Git and [Docker](#docker). On Windows, clone with LF line endings (enforced by the `.gitattributes` of srv-dev).
+
+```bash
+git clone git@github.com:avenirs-esr/srv-dev.git && cd srv-dev
+cp .env.example .env                    # settings of the machine, ready for a developer machine
+cp .secrets.env.example .secrets.env    # then fill in the values (Vaultwarden)
+docker compose up -d
+```
+
+The first start pulls the images and creates the databases; the services apply their migrations and fill the databases with demo data (seeders). Then check:
+
+| URL | Expected |
+|---|---|
+| `http://localhost/cofolio/` | Cofolio front |
+| `http://localhost/back-office/` | Backoffice front |
+| `http://localhost/cas/login` | CAS login page |
+| `http://localhost/apim/v1/auth/login` | redirect (302) to CAS |
+| `http://localhost/avenirs-portfolio-api/swagger-ui/index.html` | Swagger of the api |
+
+`docker compose ps` shows the state of the containers; a service that does not start says why in `docker compose logs <service>`. A missing secret stops Compose with the name of the variable.
+
+Node.js is only needed to commit in srv-dev (Husky and commitlint: `npm install` once).
+
+### Daily commands
+
+From the srv-dev folder:
+
+| Need | Command |
+|---|---|
+| Update to the latest images and configuration | `git pull`, then `docker compose pull && docker compose up -d --remove-orphans` |
+| Restart one service on its new image | `docker compose pull <service> && docker compose up -d <service>` |
+| Logs, state | `docker compose logs -f <service>`, `docker compose ps` |
+| Stop | `docker compose down` |
+| Empty database of one service, filled again by the service | see [Databases](../srv-dev/#databases) |
+| Start from scratch (deletes every volume) | `docker compose down -v`, then `docker compose up -d` |
+| What a container receives | `docker compose config <service>` |
+
+### Work on a component
+
+The version of each component is the tag of its image, set in `.env` (`develop` by default):
+
+| Component | Tag variable |
+|---|---|
+| api, back-office, interoperability, statistics, security | `AVENIRS_PORTFOLIO_<SERVICE>_IMAGE_TAG` |
+| Cofolio and Backoffice fronts | `AVENIRS_COFOLIO_CLIENT_IMAGE_TAG`, `AVENIRS_COFOLIO_BACKOFFICE_CLIENT_IMAGE_TAG` |
+| CAS, gateway | `AVENIRS_CAS_IMAGE_TAG`, `AVENIRS_GATEWAY_IMAGE_TAG` |
+
+- **Try a pushed branch:** images are published automatically for `develop` and for git tags (plus `sha-<commit>`). For another branch, run the *Docker image* workflow of the repository on that branch (Actions, *Run workflow*): it publishes an image tagged with the branch name (`/` becomes `-`). Set the tag in `.env`, then `docker compose up -d <service>`.
+- **Try local changes in the stack:** build the image in the repository of the component with the tag `local` (Java services: see [GitHub Packages access](#github-packages-access)), set the tag to `local` in `.env`, then `docker compose up -d <service>`.
+- **Fronts in development mode:** run them with Vite against the local platform: see [Local frontend development](#local-frontend-development).
+- **Database changes:** a service applies its Liquibase changelogs at startup. To write a changelog with `mvn liquibase:diff`, pass the password of the role of the service (`-Dliquibase.password=…`, from `.secrets.env`); PostgreSQL is published on port 65432.
+- **Configuration:** values shared by every environment are in the `environment:` of the Compose files of srv-dev; values of a machine are in its `.env`.
 
 ## Deployment[⇧](#table-of-contents)
 
-This section explains how we deploy across our environments, how our self-hosted GitHub runners are set up, and how Continuous Deployment (CD) ties it all together.
+The servers (dev, qualif, recette) run the same srv-dev configuration as a developer machine, with their own `.env` and `.secrets.env`, and the image tags of their environment.
 
-> Variables that you will find in Vaultwarden:
-> - `SRV_USER` — The Unix user that owns the deployment tree with sudo rights
-> - `SRV_RUNNER_USER` — The Unix user that runs the self-hosted GitHub Actions runner
----
+| Environment | Deployed | Image tags |
+|---|---|---|
+| dev | on each merge into `develop` of a component | `develop` |
+| qualif | every night, when User Stories are "In Review", after the E2E tests | `X.Y.Z-qa` |
+| recette | manually, after the sprint release | `X.Y.Z-rc` |
 
-### Environments[⇧](#table-of-contents)
+Details:
 
-We operate **three environments** with the **same architecture**:
-
-- **srv-dev** (development)
-- **srv-qualif** (qualification)
-- **srv-recette** (recette)
-
-**Common traits**
-
-- All servers share the same Unix user: **see `SRV_USER` in Vaultwarden**.
-- SSH access is only allowed **over VPN** (OpenVPN).  
-  The `.ovpn` client configuration is stored in **Vaultwarden**.
-- You need an SSH keypair (ed25519) to access the servers (public key stored in server).
-- Each server hosts:
-  - **`/opt/avenirs-dev/`** — base path for deployment artifacts.
-  - **`/opt/avenirs-dev/avenirs-deployment`** — the deployment repository [see repository](https://github.com/avenirs-esr/avenirs-deployment):
-    - Config file: **`/conf/deployment.conf`** (selects the **branches/tags** to target for each repo during a deploy).
-    - Scripts in **`/scripts`** — the main entry point to trigger a deployment is **`deploy_srv-dev.sh`**.
-    - The detailed deployment sequence is described in the **README** of `avenirs-deployment` [see repository](https://github.com/avenirs-esr/avenirs-deployment).
-
-> **Note:** The same repo & layout exist on **srv-dev**, **srv-qualif**, and **srv-recette** to keep parity.
-
----
-
-### Self-hosted runners[⇧](#table-of-contents)
-
-We use a **self-hosted GitHub Actions runner** on our servers so jobs run **inside our network** (close to Docker, databases, private services, etc.).
-
-#### Key principles
-
-- The runner process runs as a **local Unix user** (we use `$SRV_RUNNER_USER`), managed as a **systemd service**.
-- For deployments to succeed **non-interactively**, the runner user must:
-  - Have **no sudo prompts** (NOPASSWD for the necessary commands).
-  - Have the **same effective rights as `$SRV_USER`** on the deployment tree (or share a common group).
-  - Belong to the **`docker`** group (or run Docker via `sudo` NOPASSWD).
-  - Optionally, be part of a shared **`deploy`** group that owns `/opt/avenirs-dev` (group write, `setgid`).
-
-#### Installation
-
-> Variables you will use below:
-> - `token` — the registration token from GitHub (Org → Settings → Actions → Runners → “New self-hosted runner”).
-> - `name` — runner name (e.g. `srv-dev`).
-> - `UNIT` — resolved systemd unit name (see command below).
-> - `REG_TOKEN` — removal token (new token generated for removal if needed).
-
-```bash
-# As root (or a sudo-capable user)
-sudo useradd --system --create-home --home-dir /opt/$SRV_RUNNER_USER --shell /bin/bash $SRV_RUNNER_USER 2>/dev/null || sudo useradd -m -d /opt/$SRV_RUNNER_USER -s /bin/bash $SRV_RUNNER_USER
-
-sudo mkdir -p /opt/$SRV_RUNNER_USER
-sudo chown -R $SRV_RUNNER_USER:$SRV_RUNNER_USER /opt/$SRV_RUNNER_USER
-
-# Optional (recommanded): shared group ownership for the base path
-sudo groupadd -f deploy
-sudo usermod -aG deploy $SRV_RUNNER_USER
-sudo usermod -aG deploy $SRV_USER
-sudo chgrp -R deploy /opt/avenirs-dev
-sudo chmod -R g+rwX /opt/avenirs-dev
-sudo find /opt/avenirs-dev -type d -exec chmod g+s {} \;
-
-# Allow $SRV_RUNNER_USER passwordless sudo for everything (use with caution)
-sudo bash -c 'cat >/etc/sudoers.d/99-$SRV_RUNNER_USER-all <<EOF
-Defaults:$SRV_RUNNER_USER !requiretty
-Defaults:$SRV_RUNNER_USER env_keep += "JASYPT_ENCRYPTOR_PASSWORD JAVA_HOME M2_HOME NVM_DIR SDKMAN_DIR NODE_OPTIONS"
-$SRV_RUNNER_USER ALL=(ALL) NOPASSWD:ALL
-EOF'
-sudo chmod 0440 /etc/sudoers.d/99-$SRV_RUNNER_USER-all
-
-# Docker access (either add to group or use sudo for docker)
-sudo usermod -aG docker $SRV_RUNNER_USER
-
-# Switch to runner user and configure
-sudo -iu $SRV_RUNNER_USER
-mkdir -p ~/actions-runner && cd ~/actions-runner
-
-# Before running following command, go on github, create new self-hosted runner (select the correct runner image) and execute download parts commands (except the first mkdir) 
-./config.sh --url https://github.com/avenirs-esr   --token "$token"   --name "$name"   --runnergroup Default   --work _work   --labels self-hosted,Linux,X64,"$name"
-
-./run.sh
-# Ctrl+C to stop foreground runner
-
-```
-**Environment variable (already in $SRV_RUNNER_USER):**
-
-```bash
-# Install all dependencies that $SRV_RUNNER_USER will need (Java, Maven, Node).
-curl -s "https://get.sdkman.io" | bash
-source "$HOME/.sdkman/bin/sdkman-init.sh"
-sdk install java 21.0.4-oracle
-sdk default java 21.0.4-oracle
-sdk install maven 3.9.9
-sdk default maven 3.9.9
-
-export NVM_DIR="$HOME/.nvm"
-curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.39.7/install.sh | bash
-  . "$NVM_DIR/nvm.sh"
-nvm install --lts
-nvm alias default "lts/*"
-
-echo "export JASYPT_ENCRYPTOR_PASSWORD='your-secret-value'" >> ~/.bashrc
-
-```
-**Git configuration (already in $SRV_RUNNER_USER):**
-
-```bash
-git config --global --add safe.directory /opt/avenirs-dev/avenirs-deployment
-git config --global --add safe.directory /opt/avenirs-dev/srv-dev
-git config --global --add safe.directory /opt/avenirs-dev/srv-dev/services/apisix/apisix-docker
-git config --global --add safe.directory /opt/avenirs-dev/srv-dev/services/apisix/apisix-dashboard
-git config --global --add safe.directory /opt/avenirs-dev/srv-dev/services/avenirs-portfolio/avenirs-portfolio-security
-git config --global --add safe.directory /opt/avenirs-dev/srv-dev/services/avenirs-portfolio/avenirs-cofolio-client
-git config --global --add safe.directory /opt/avenirs-dev/srv-dev/services/avenirs-portfolio/avenirs-cofolio-api
-git config --global --add safe.directory /opt/avenirs-dev/srv-dev/services/cas/cas-overlay-template
-
-exit
-
-```
-**Install as a service and start:**
-
-```bash
-cd /opt/$SRV_RUNNER_USER/actions-runner
-sudo ./svc.sh install $SRV_RUNNER_USER
-sudo ./svc.sh start
-
-# Locate and enable the unit
-systemctl list-unit-files --type=service | grep '^actions\.runner'
-# Example export (adjust if needed):
-# export UNIT="actions.runner.***.***.service"
-sudo systemctl enable "$UNIT"
-systemctl status "$UNIT"
-```
-
-
-#### Remove / Unregister
-
-```bash
-# Stop & uninstall service
-cd /opt/$SRV_RUNNER_USER/actions-runner
-sudo ./svc.sh stop
-sudo ./svc.sh uninstall
-sudo systemctl daemon-reload
-
-# Remove runner registration (as $SRV_RUNNER_USER)
-sudo -iu $SRV_RUNNER_USER
-cd /opt/$SRV_RUNNER_USER/actions-runner
-./config.sh remove --token "$REG_TOKEN"
-```
-
-> **Troubleshooting**
-> - **Docker socket**: “Permission denied” → add `$SRV_RUNNER_USER` to **`docker`** and restart the service.
-> - **Git dubious ownership** → ensure files under `/opt/avenirs-dev` are owned by `$SRV_RUNNER_USER:deploy` (if a deploy group axist), avoid root-owned files.
-> - **All tools** not found → ensure environment variables are preserved when using `sudo` (e.g. `JAVA_HOME`, `M2_HOME`, `NVM_DIR`, `SDKMAN_DIR`, etc.).
-
----
-
-### Continuous Deployment[⇧](#table-of-contents)
-
-CD is driven by:
-- A **shared reusable workflow** `deploy-workflow` that selects the target environment and triggers the deployment.
-- A **lightweight composite action** that asserts the tag is a **pre-release** (`-qa` or `-rc`) and validates that tag exists in all dependent repositories.
-- A **deployment action** that runs the server-side script (`/opt/avenirs-dev/avenirs-deployment/scripts/deploy_srv-dev.sh`).
-
-#### How the common `deploy-workflow` behaves
-
-- **Development**  
-  Triggers **on every push** to a `develop` branch in the relevant repositories (**portfolio-api** and **cofolio-client**).  
-  The job runs on the shared self-hosted runner on **srv-dev**.
-
-- **Qualification / QA (srv-dev)**  
-  Triggers **when a GitHub *pre-release*** is **published** with a tag that **contains `-qa`**.  
-  Before deploying, the workflow **verifies the tag exists** in the repositories **portfolio-api** and **cofolio-client**.  
-  The job runs on the shared self-hosted runner on **srv-qualif**.
-
-- **Recette / RC (srv-dev)**  
-  Triggers **when a GitHub *pre-release*** is **published** with a tag that **contains `-rc`**.  
-  Before deploying, the workflow **verifies the tag exists** in **portfolio-api** and **cofolio-client**.  
-  The job runs on the shared self-hosted runner on **srv-recette**.
-
-> Tip: create the tag in **both** repositories first; the cross-repo check will fail fast if a tag is missing.
-
-#### Tagging convention (summary)
-
-- **Qualif**: `X.Y.Z-qa` (GitHub Release marked **pre-release**)
-- **Recette**: `X.Y.Z-rc` (GitHub Release marked **pre-release**)
-- **Production**: `X.Y.Z` (final release, **not** pre-release)
-
-
+- [Devops](../devops/): environments, server access, self-hosted runners, deployments by environment, tagging strategy.
+- [Deployment (avenirs-deployment)](../deployment/): what the server-side scripts do.
+- [CI/CD workflows (avenirs-workflows)](../workflows/): image builds, release and deploy chain.
 
 ## TODOs[⇧](#table-of-contents) 
 ### Features templates by framework

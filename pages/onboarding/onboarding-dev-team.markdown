@@ -15,6 +15,7 @@ order: 3000
 - [Team Organization & Project Management](#team-organization--project-management)  
 - [Rocket Chat](#rocketchat)
 - [Repositories](#repositories)
+- [Set up your machine](#set-up-your-machine)
 - [Developer Resources](#developer-resources)
 
 ## Introduction[⇧](#table-of-contents)
@@ -44,9 +45,8 @@ Note: these services need to be opened by our team (manual labor required!).
 - BBB ESUP.
 - VPN RECIA: required to access the development server via ssh with a key ED25519. >> ask to Julien
 - Team's Password manager: VaultWarden (invitation sent by email) - Organization + collection access
-- GitHub (add account to group).
-- Dev-doc.
-- Srv-dev.
+- GitHub: add the account to the organization and its team. It gives access to the repositories, including dev-doc and srv-dev, and to the GHCR images and the GitHub Packages of the organization.
+- Vaultwarden: access to the collection holding the `.secrets.env` of a developer machine (srv-dev).
 
 ## APC[⇧](#table-of-contents)
 
@@ -94,18 +94,48 @@ If you need to tag either team, simply write `front_team` or `back_team` in your
 
 ## Repositories[⇧](#table-of-contents)
 
-- [AVENIRS-Project](https://github.com/avenirs-esr/AVENIRS-Project/projects?query=is%3Aopen){:target="_blank"}: hosts GitHub projects for project management.
-- [dev-doc](https://github.com/avenirs-esr/dev-doc){:target="_blank"}: repository for this documentation (based on GitHub Pages).
-- [srv-dev](https://github.com/avenirs-esr/srv-dev){:target="_blank"}: repository for the development environment.
-- [avenirs-deployment](https://github.com/avenirs-esr/avenirs-deployment){:target="_blank"}: scripts to deploy the srv-dev for different environments.
-- [avenirs-portfolio-api](https://github.com/avenirs-esr/avenirs-portfolio-api){:target="_blank"}: repository for the portfolio domain API.
-- [avenirs-portfolio-common](https://github.com/avenirs-esr/avenirs-portfolio-common){:target="_blank"}: repository for shared objects.
-- [avenirs-cofolio-client](https://github.com/avenirs-esr/avenirs-cofolio-client){:target="_blank"}: repository for the user interface.
-- [avenirs-workflows](https://github.com/avenirs-esr/avenirs-workflows){:target="_blank"}: repository for reusable GitHub actions & workflows.
-- [avenirs-portfolio-security](https://github.com/avenirs-esr/avenirs-portfolio-security){:target="_blank"}: repository for the security module (RBAC). Needs deep refactoring.
+Every component has its own repository, which builds and publishes its Docker image on GHCR. [srv-dev](../srv-dev/) runs these images, on developer machines and on the servers.
+
+**Project and documentation**
+
+- [AVENIRS-Project](https://github.com/avenirs-esr/AVENIRS-Project/projects?query=is%3Aopen){:target="_blank"}: GitHub projects for project management (no code).
+- [dev-doc](https://github.com/avenirs-esr/dev-doc){:target="_blank"}: this documentation (GitHub Pages).
+
+**Backend (Java, Spring Boot)**
+
+- [avenirs-portfolio-api](https://github.com/avenirs-esr/avenirs-portfolio-api){:target="_blank"}: portfolio domain API.
+- [avenirs-portfolio-security](https://github.com/avenirs-esr/avenirs-portfolio-security){:target="_blank"}: security module (authentication, RBAC).
+- [avenirs-portfolio-back-office](https://github.com/avenirs-esr/avenirs-portfolio-back-office){:target="_blank"}: back-office module.
+- [avenirs-portfolio-interoperability](https://github.com/avenirs-esr/avenirs-portfolio-interoperability){:target="_blank"}: connectors and integrations with external systems and APIs.
+- [avenirs-portfolio-statistics](https://github.com/avenirs-esr/avenirs-portfolio-statistics){:target="_blank"}: statistics module.
+- [avenirs-portfolio-common](https://github.com/avenirs-esr/avenirs-portfolio-common){:target="_blank"}: library shared by the services, published on GitHub Packages (see [GitHub Packages access](../dev-handbook/#github-packages-access)).
+
+**Frontend (Vue)**
+
+- [avenirs-cofolio-client](https://github.com/avenirs-esr/avenirs-cofolio-client){:target="_blank"}: monorepo of the Cofolio application and the Backoffice application.
+- [avenirs-dsav](https://github.com/avenirs-esr/avenirs-dsav){:target="_blank"}: design system Avenir(s), published on npm.
+
+**Platform**
+
+- [srv-dev](https://github.com/avenirs-esr/srv-dev){:target="_blank"}: configuration of the platform (Docker Compose), the same on developer machines and on the servers. See [Development Environment](../srv-dev/).
+- [avenirs-gateway](https://github.com/avenirs-esr/avenirs-gateway){:target="_blank"}: API gateway (Apache APISIX, Lua plugins and routes).
+- [avenirs-cas](https://github.com/avenirs-esr/avenirs-cas){:target="_blank"}: CAS server (Apereo CAS overlay, FER/WAYF).
+- [avenirs-deployment](https://github.com/avenirs-esr/avenirs-deployment){:target="_blank"} (private): deployment of srv-dev on the servers. See [Deployment](../deployment/).
+- [avenirs-workflows](https://github.com/avenirs-esr/avenirs-workflows){:target="_blank"}: reusable GitHub Actions workflows and actions. See [CI/CD workflows](../workflows/).
+
+## Set up your machine[⇧](#table-of-contents)
+
+Once the accesses above are open:
+
+1. Install Git, Docker (Docker Desktop on macOS and Windows) and, depending on your work, SDKMAN (Java, Maven) and nvm (Node): see [Tools](../dev-handbook/#tools).
+2. Backend: create a GitHub token for the common library: see [GitHub Packages access](../dev-handbook/#github-packages-access).
+3. Start the whole platform locally with srv-dev: see [Development environment](../dev-handbook/#development-environment).
+4. Clone the repository you work on and run it against the local platform.
 
 ## Developer resources[⇧](#table-of-contents)
 
-- [Dev Handbook](../dev-handbook/){:target="_blank"}: versions, github workflow, tools, etc.
+- [Dev Handbook](../dev-handbook/){:target="_blank"}: versions, tools, local environment, git workflow, etc.
+- [Development Environment](../srv-dev/){:target="_blank"}: how srv-dev is organized (images, configuration, gateway, databases).
+- [srv-dev simplification (2026)](../srv-dev-simplification/){:target="_blank"}: why the platform runs from images, and what changed in December 2026.
 - [Architecture](../arch/#simplified-architecture-overview){:target="_blank"}: see the simplified architecture overview diagram.
 - [Progress report](../pages/03_2025_rapport_avancement){:target="_blank"}: an opinionated overview of the current status as of April 2025.

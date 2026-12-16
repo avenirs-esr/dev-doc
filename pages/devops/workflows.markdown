@@ -4,7 +4,7 @@ title: Devops - Shared CI/CD (avenirs-workflows)
 permalink: /workflows/
 ---
 
-[`avenirs-workflows`](https://github.com/avenirs-esr/avenirs-workflows){:target="_blank"} centralizes the organization's CI/CD: **21 reusable workflows** (`on: workflow_call`) and **50 composite actions**. It contains no application code.
+[`avenirs-workflows`](https://github.com/avenirs-esr/avenirs-workflows){:target="_blank"} centralizes the organization's CI/CD: **23 reusable workflows** (`on: workflow_call`) and **48 composite actions**. It contains no application code.
 
 Repositories call it like this:
 
@@ -47,8 +47,10 @@ flowchart TB
 | Backend CI | `common-backend-workflow`: lint (google-java-format), Trivy scan (fails on CRITICAL), tests + JaCoCo in parallel, then publication on gh-pages |
 | Frontend CI | `frontend-quality-check-workflow` (typecheck, lint, Vitest on 4 shards, coverage thresholds), `a11y-test-and-deploy-reports-workflow`, `pr-e2e-frontend-workflow` (Playwright, 4 shards), `pr-e2e-cleanup-workflow`, `frontend-deploy-docs-workflow` (VitePress + Storybook), `only-develop-to-main-workflow` |
 | npm (DSAV) | `release-version-to-npm-workflow` (version + tag), `auto-deploy-to-npm-workflow` (`npm publish --provenance`) |
+| Images | `docker-image-workflow`: builds the image of a repository and publishes it on GHCR (linux/amd64 and linux/arm64) with the tags `<branch>`, `<git tag>` and `sha-<commit>`; built but not published on a pull request; optional Trivy scan of the published image |
+| Maven library | `maven-library-workflow` (avenirs-portfolio-common): `<branch>-SNAPSHOT` and downstream check of the services on a pull request; automatic release on `develop` (version from the conventional commits), publication on GitHub Packages, `repository_dispatch` to the services |
 | Release | `create-release-workflow`: same tag on the `develop` HEAD of every repository in `RELEASE_REPOSITORIES` |
-| Deployment | `manual-deploy-workflow`, `qualif-deployment-workflow` (nightly), `e2e-tests-workflow` |
+| Deployment | `deploy-workflow` (dev), `manual-deploy-workflow`, `qualif-deployment-workflow` (nightly), `e2e-tests-workflow` |
 | Project V2 | `check-us-completion-workflow`, `reopen-us-workflow`, `sub-issue-inherit-parent-fields-workflow`, `bug-task-creation-workflow` |
 | Wiki | `update-wiki-epic-us-rules-workflow`, `update-wiki-from-project-workflow` |
 
@@ -56,11 +58,13 @@ flowchart TB
 
 | Environment | Trigger | Workflow |
 |---|---|---|
-| dev | Merge into `develop`: a workflow in each repository calls the deployment workflow of avenirs-workflows | `manual-deploy-workflow` |
+| dev | Merge into `develop`: a workflow in each repository calls the deployment workflow of avenirs-workflows | `deploy-workflow` |
 | qualif | Nightly, if User Stories are "In Review" | `qualif-deployment-workflow` |
 | recette | Manual only | `create-release-workflow` then `manual-deploy-workflow` |
 
-On the server, the deployment itself is done by [avenirs-deployment](../deployment/).
+On the server, the deployment itself is done by [avenirs-deployment](../deployment/): it pulls the images and restarts the containers with Docker Compose, without building anything. All three workflows end with the `deploy-on-server` action on the self-hosted runner of the environment.
+
+> On a merge into `develop`, the deployment of dev and the build of the new `develop` image start at the same time: if the deployment finishes first, it pulls the previous image. Run the deployment again once the image is published.
 
 ## User Story lifecycle
 
@@ -95,7 +99,7 @@ sequenceDiagram
     R->>R: preflight on all repositories, then tag + release<br/>(e.g. 0.14.0-rc, title "(Sprint 16)")
     D->>M: start the deployment (env + sprint or tag)
     M->>M: resolve-sprint-tags: sprint release of each repository
-    M->>S: update-conf.js rewrites the refs of deployment.conf
+    M->>S: update-conf.js writes the image tags (IMAGE_TAGS_FILE)<br/>and the refs of deployment.conf
     M->>S: SRV_UPDATE_DEPLOYMENT_CMD then SRV_DEPLOY_CMD
     M->>S: SRV_HEALTHCHECK_CMD (optional)
     M->>D: Rocket.Chat notification
@@ -105,6 +109,7 @@ sequenceDiagram
 - A repository without a matching release makes the run fail **before** any change.
 - One deployment at a time per environment (`concurrency` without cancellation).
 - The announced version is the tag of the first resolved repository: the chain assumes the same tag everywhere.
+- Images are never rebuilt for a deployment: the server pulls the image built by the CI of each repository at its tag. avenirs-portfolio-common needs no tag: its version is built into each service image.
 
 ## Required configuration
 
@@ -113,8 +118,10 @@ Organization or environment (`dev`, `qualif`, `recette`) variables and secrets i
 | Type | Usage | Names |
 |---|---|---|
 | Variables | Project V2 | `ORG`, `COFOLIO_PROJECT_NUMBER`, `COFOLIO_PROJECT_URL`, `US_ISSUE_TYPE`, `QUALIF_EXEMPT_ISSUE_TYPES`, `*_STATUS_NAME` |
-| Variables | Release and deployment | `RELEASE_REPOSITORIES`, `DEPLOY_REPOSITORIES`, `JAVA_VERSION`, `MAVEN_VERSION`, `CONF_PATH`, `CONF_FILE`, `SRV_HEALTHCHECK_CMD`, `SRV_DEV_LABEL`, `SRV_QUALIF_LABEL` |
+| Variables | Release and deployment | `RELEASE_REPOSITORIES`, `DEPLOY_REPOSITORIES`, `CONF_PATH`, `CONF_FILE`, `IMAGE_TAGS_FILE`, `SRV_HEALTHCHECK_CMD`, `SRV_DEV_LABEL`, `SRV_QUALIF_LABEL` |
 | Variables | E2E, notifications | `SEEDING_ENDPOINT_URL`, `DEV_COFOLIO_URL`, `RECETTE_COFOLIO_URL`, `ROCKET_CHAT_NOTIFICATION_CANAL`, `ROCKET_CHAT_RECETTE_CHANNEL` |
 | Secrets | By category | GitHub Apps, Rocket.Chat, server commands and paths, E2E dataset access. The list is in the `avenirs-workflows` repository |
 
-Self-hosted runner prerequisites: SDKMAN (Java, Maven), nvm (Node 26, installed at each deployment), Docker Compose, `sudo` for `apt-get` (used by `rocket-chat-notify`).
+`JAVA_VERSION` remains used by the backend CI on GitHub-hosted runners; the `java_version` and `maven_version` inputs of `deploy-on-server` are deprecated, and the `JASYPT_ENCRYPTOR_PASSWORD` secret is ignored (kept optional for the callers that still pass it).
+
+Self-hosted runner prerequisites: Docker with Compose v2, nvm (Node 26, installed at each deployment, used by `update-conf.js`), `sudo` for `apt-get` (used by `rocket-chat-notify`). Java and Maven are not needed anymore.

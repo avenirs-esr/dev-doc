@@ -4,9 +4,7 @@ title: Devops - Deployment (avenirs-deployment)
 permalink: /deployment/
 ---
 
-[`avenirs-deployment`](https://github.com/avenirs-esr/avenirs-deployment){:target="_blank"} is a **Bash** orchestrator with no application code. On each VM it lives next to `srv-dev` in `/opt/avenirs-dev/` and: updates srv-dev, puts each submodule on the right branch or tag, injects secrets and the backend URL, builds, runs Liquibase migrations and (re)starts the containers.
-
-Almost everything is delegated to the [srv-dev](../srv-dev/) scripts: see the [contract](#contract-with-srv-dev).
+[`avenirs-deployment`](https://github.com/avenirs-esr/avenirs-deployment){:target="_blank"} is a small **Bash** orchestrator with no application code. On each VM it lives next to `srv-dev` in `/opt/avenirs-dev/` and: updates srv-dev, puts it on the right branch or tag, copies the settings and secrets of the server, pulls the images and (re)starts the containers with Docker Compose. **It builds nothing**: every component is an image published by the CI of its repository (see [srv-dev](../srv-dev/) and [srv-dev simplification (2026)](../srv-dev-simplification/)).
 
 ## Table of contents
 
@@ -16,47 +14,60 @@ Almost everything is delegated to the [srv-dev](../srv-dev/) scripts: see the [c
 - [GitHub authentication](#github-authentication)
 - [Contract with srv-dev](#contract-with-srv-dev)
 - [Commands](#commands)
+- [Troubleshooting](#troubleshooting)
 
 ## How it works
 
 ```mermaid
 flowchart LR
-    W[GitHub workflow<br/>self-hosted runner] --> U[update_avenirs-deployment.sh]
+    W[GitHub workflow<br/>self-hosted runner] -->|writes AVENIRS_*_IMAGE_TAG| S[secrets/.secrets.env]
+    W --> U[update_avenirs-deployment.sh]
     U --> D[deploy_srv-dev*.sh]
-    D --> P[pull srv-dev]
-    P --> T[set_target_branches.sh<br/>branch or tag per submodule]
-    T --> BU[set_backend_url.sh]
-    BU --> B[bootstrap + build + Liquibase]
-    B --> R[docker compose up]
+    D --> P[pull srv-dev<br/>+ checkout of the ref]
+    P --> E[copy .env and .secrets.env<br/>into srv-dev]
+    S --> E
+    E --> R[docker compose pull<br/>docker compose up -d]
+    R --> M[each service applies<br/>its Liquibase migrations]
 ```
 
 | File | Role |
 |---|---|
 | `conf/deployment.conf` | Per-VM configuration, **gitignored** (template: `deployment.conf.sample`) |
-| `conf/tags.conf` | Tags per environment. No script reads it: human reference |
-| `secrets/` | `.secrets.env` and the GitHub App private key, gitignored |
-| `scripts/deploy_srv-dev.sh` | Classic deployment (full downtime) |
+| `conf/tags.conf` | Version manifest of qualif and recette (`<env>.<repository> = <tag>`): a deployment to these environments is a pull request on this file |
+| `secrets/` | `.env` and `.secrets.env` of the server, GitHub App private key, all gitignored and stored in Vaultwarden |
+| `scripts/deploy_srv-dev.sh` | Classic deployment |
 | `scripts/deploy_srv-dev_zero-downtime.sh` | Rolling update per replica with health checks and rollback |
-| `scripts/set_target_branches.sh` | Puts srv-dev and each submodule on the ref from `deployment.conf` |
-| `scripts/set_backend_url.sh` | Computes the `/apim` URL for `TARGET` |
+| `scripts/srv-dev_env.sh` | Functions shared by both scripts: copy of the `.env` files, reset of a database |
+| `scripts/set_target_branches.sh` | Puts srv-dev on the ref from `deployment.conf` |
 | `scripts/clone_srv-dev.sh`, `pull_srv-dev.sh` | First clone, srv-dev update |
 | `scripts/cleanup_docker.sh` | Purges images older than 168 h, build cache beyond 5 GB, orphan volumes (`--dry-run` available) |
 | `scripts/get_jwt.sh`, `get_installation_*.sh` | GitHub App authentication |
 
 ## Configuration
 
+### deployment.conf
+
 Format `KEY = value`; empty lines and `#` comments are ignored.
 
 | Key | Values | Default if missing | Effect |
 |---|---|---|---|
-| `TARGET` | local, dev, qualif, recette | local | Backend URL `https://<target>.avenirs-esr.fr/apim` |
-| `OVERWRITE_ENV_FILE` | true, false | true | true: `.env` files and backend URL regenerated. false: only missing `.env` files are created |
-| `RESET_DB` | true, false | **true** | true: `db:reset-all` then seeds. false: `db:update-all` (Liquibase only) |
-| `<path> = <ref>` | branch or tag | — | Ref of each repository. Key = submodule path relative to srv-dev; `srv-dev` for the root repository |
+| `RESET_DB` | true, false | **true** | true: the databases of the services are dropped and recreated, then seeded again by the services at startup. false: kept as is |
+| `srv-dev` | branch or tag | current branch | Ref of srv-dev. A tag is checked out as is, a branch is pulled |
 
-> A missing `RESET_DB` key defaults to `true` and **wipes the database**. Make sure it is present in the `deployment.conf` of every VM.
+> A missing `RESET_DB` key defaults to `true` and **wipes the databases**. Make sure it is present in the `deployment.conf` of every VM.
 
-Versions: `X.Y.Z-qa` for qualif, `X.Y.Z-rc` for recette, branches for dev ([tagging strategy](../devops/#tagging-strategy)). Keys differ between `tags.conf` (repository name) and `deployment.conf` (submodule path). If the `srv-dev` key is missing, no submodule is positioned.
+### Versions of the components
+
+The services are not submodules anymore: their version is the **tag of their image**, one variable per component (`AVENIRS_PORTFOLIO_API_IMAGE_TAG`, `AVENIRS_CAS_IMAGE_TAG`, `AVENIRS_GATEWAY_IMAGE_TAG`…, `develop` by default). The deploy workflow of [avenirs-workflows](../workflows/) writes them in `secrets/.secrets.env` of the server, from `tags.conf` for qualif and recette. Images are built once by the CI of each repository at its tag and never rebuilt: promoting a version means copying the same tag to the next environment. Versions: `X.Y.Z-qa` for qualif, `X.Y.Z-rc` for recette, `develop` for dev ([tagging strategy](../devops/#tagging-strategy)).
+
+### Settings and secrets of the server
+
+| File in `secrets/` | Content | Template (srv-dev) |
+|---|---|---|
+| `.env` | Settings of the server: CAS public name and SAML label, storage backend, public host, seeders (false on qualif and recette), test routes off | `.env.example` |
+| `.secrets.env` | Passwords, keys, HMAC secret, image tags | `.secrets.env.example` |
+
+Both are copied to the root of srv-dev at each deployment. On the first deployment after the srv-dev bootstrap was removed, `secrets/.env` is created from the files the bootstrap had generated (the CAS settings are derived from the existing SAML volume): store it in Vaultwarden afterwards.
 
 ## Deployment strategies
 
@@ -64,24 +75,26 @@ Versions: `X.Y.Z-qa` for qualif, `X.Y.Z-rc` for recette, branches for dev ([tagg
 flowchart TB
     subgraph Classic
       direction LR
-      c1[stop the stack] --> c2[build] --> c3[Liquibase] --> c4[start]
+      c1[pull images] --> c2[docker compose up -d] --> c3[RESET_DB: recreate databases]
     end
     subgraph Zero-downtime
       direction LR
-      z1[hot build] --> z2[Liquibase] --> z3[new replica + health check] --> z4[switch, drain, rollback on failure]
+      z1[pull images<br/>stack still up] --> z2[new replica + health check] --> z3[gateway reload, drain, remove old<br/>rollback on failure]
     end
 ```
 
 | | Classic | Zero-downtime |
 |---|---|---|
-| Downtime | full build + boot | ~0 on api, back-office, security, cofolio-client |
+| Downtime | restart of the changed containers | ~0 on api, back-office, statistics, security and cofolio-client |
 | `RESET_DB=true` | yes | refused |
 | Automatic rollback | no | yes, per service |
-| srv-dev dependency | npm scripts | shell scripts + `docker-compose.zero-downtime.yml` (`develop` branch only) |
+| Unchanged services | left running by Compose | skipped (same image and same configuration) |
+| srv-dev dependency | `docker-compose.yml` | `docker-compose.yml` + `docker-compose.zero-downtime.yml` |
 
-- With zero-downtime, **Liquibase runs while the old version is serving**: migrations must be backward compatible (add first, remove in a later release).
+- With zero-downtime, **the new replica applies its Liquibase migrations while the old version is serving**: migrations must be backward compatible (add first, remove in a later release).
 - The zero-downtime script takes a `flock` lock and falls back to the classic script when there is no installation. The classic script does not take the lock.
 - Zero-downtime requires Docker Compose ≥ 2.24.4.
+- A merge on `develop` starts the deployment of dev right away, possibly before the CI has published the new `develop` image: if so, the previous image is deployed. Run the deployment again once the image is published.
 
 ## GitHub authentication
 
@@ -98,19 +111,19 @@ flowchart LR
 
 ## Contract with srv-dev
 
-This repository depends on scripts, files and container names defined in srv-dev. **Any rename on the srv-dev side breaks the deployment.**
+This repository depends on files, service names and volumes defined in srv-dev. **Any rename on the srv-dev side breaks the deployment.**
 
-| Called from avenirs-deployment | Defined in srv-dev |
+| Used by avenirs-deployment | Defined in srv-dev |
 |---|---|
-| `npm run clean` / `clean:keep-overlay` | `docker compose down`, then `srv-dev-clean.sh -vv [-keep-overlay]` |
-| `npm run deploy` / `deploy:overwrite` | `check-prerequisites.sh` → `srv-dev-clean.sh` → `srv-dev-bootstrap.sh [-overwrite]` → `docker compose up --build -d` |
-| `npm run db:reset-all` / `db:update-all` | `psql` on the host, then `mvn liquibase:update` for api, back-office, interoperability and security |
-| `check-prerequisites.sh`, `srv-dev-clean.sh`, `srv-dev-bootstrap.sh` | Called directly by zero-downtime to avoid the `compose down` |
+| `.env`, `.secrets.env` at the root | Read by every compose file (`include:` of `docker-compose.yml`) |
+| `docker compose pull`, `up -d --remove-orphans` | Compose project `srv-dev` |
 | `docker-compose.zero-downtime.yml` | Removes `container_name` and `ports`, adds healthchecks and Spring graceful shutdown (45 s) |
-| Hard-coded container names | `avenirs-portfolio-api`, `avenirs-portfolio-back-office`, `avenirs-apache`, `avenirs-apisix-api`, `avenirs-apisix-init`, `avenirs-openapi-merge` |
-| Files written in srv-dev | `.secrets.env` (copied), `backend-url.generated.env` |
+| Service names | `avenirs-portfolio-<service>`, `avenirs-cofolio-client`, `postgresql-primary` |
+| Container `avenirs-apisix` | `apisix reload` after each swap (zero-downtime) |
+| `/docker-entrypoint-initdb.d/10-avenirs-databases.sh drop <service>`, then `create <service>` | Reset of a database (`RESET_DB=true`) |
+| Volume `srv-dev_file-storage` | Recreated with the database of the api, to put the seed files back |
 
-Host prerequisites: jq, openssl, git, curl, flock, Node (nvm), Java and Maven (sdkman, for Liquibase), Docker Compose, user in the `docker` group.
+Host prerequisites: git, jq, openssl, curl, flock, Docker with Compose v2 (≥ 2.24.4 for zero-downtime), user in the `docker` group. Node, Java and Maven are not needed anymore.
 
 ## Commands
 
@@ -123,7 +136,7 @@ bash setup-git-hooks.sh
 # Update this repository
 ./avenirs-deployment/scripts/update_avenirs-deployment.sh
 
-# First time: create the configuration
+# First time: create the configuration, then put .env, .secrets.env and the GitHub App key in secrets/
 cp avenirs-deployment/conf/deployment.conf.sample avenirs-deployment/conf/deployment.conf
 
 # Classic deployment
@@ -135,3 +148,9 @@ bash avenirs-deployment/scripts/deploy_srv-dev_zero-downtime.sh
 # Docker cleanup
 bash avenirs-deployment/scripts/cleanup_docker.sh --dry-run
 ```
+
+## Troubleshooting
+
+- **The deployment runs an old version of the scripts.** `update_avenirs-deployment.sh` and `pull_srv-dev.sh` ignore a failed `git pull` (`--ff-only`): with local modifications in a clone on the server, the pull is refused and the deployment silently continues on the previous version. Keep both clones clean (`git status`), and stash or commit any local change.
+- **A secret is missing.** Docker Compose refuses to start and names the variable: add it to `secrets/.secrets.env` (and to Vaultwarden).
+- **What does a container receive?** `docker compose config <service>` in srv-dev.
