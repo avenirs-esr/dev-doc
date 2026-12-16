@@ -19,7 +19,7 @@ order: 9000
     - [Scope and prerequisites](#scope-and-prerequisites)
     - [Align local project configuration](#align-local-project-configuration)
     - [Align shared workflows](#align-shared-workflows)
-    - [Align Docker builders in srv-dev](#align-docker-builders-in-srv-dev)
+    - [Align the Docker images of the fronts](#align-the-docker-images-of-the-fronts)
     - [Validate the migration](#validate-the-migration)
     - [Merge and rollout order](#merge-and-rollout-order)
 - [Self-hosted runners](#self-hosted-runners)
@@ -77,28 +77,29 @@ On each server, this repository is present at:
 
 Key elements:
 
-- `conf/deployment.conf` — per-VM configuration (gitignored) that selects the **branch/tag** of each repository, plus `TARGET`, `RESET_DB` and `OVERWRITE_ENV_FILE`.
-- `conf/tags.conf` — human reference of the tags per environment. No script reads it.
-- `scripts/` — server-side scripts that run the deployment.
+- `conf/deployment.conf` — per-VM configuration (gitignored): `RESET_DB` and the branch or tag of srv-dev.
+- `conf/tags.conf` — version manifest of qualif and recette (image tag of each repository).
+- `secrets/` — `.env` and `.secrets.env` of the server (settings, secrets and image tags), copied into srv-dev at each deployment, stored in Vaultwarden.
+- `scripts/` — server-side scripts that run the deployment: `git pull`, `docker compose pull`, `docker compose up -d`. Nothing is built on the server.
 
 Entry points (see [Deployment](../deployment/) for the full description):
 
-- `scripts/deploy_srv-dev.sh` — classic deployment, full downtime
+- `scripts/deploy_srv-dev.sh` — classic deployment
 - `scripts/deploy_srv-dev_zero-downtime.sh` — rolling update with health checks and rollback
 
-> The same scripts are used on every environment; `TARGET` in `deployment.conf` selects it.
+> The same scripts are used on every environment; what differs is the `.env` and `.secrets.env` of the server (public host, CAS, seeders, image tags).
 
 ### Base paths
 
 - `/opt/avenirs-dev/` — base path for deployment artifacts.
 - `/opt/avenirs-dev/avenirs-deployment/` — orchestration scripts + deployment config.
-- `/opt/avenirs-dev/srv-dev/` — environment-specific deployment working copies (repos, compose stacks, etc.).
+- `/opt/avenirs-dev/srv-dev/` — working copy of [srv-dev](../srv-dev/): Compose files and the `.env` / `.secrets.env` of the server.
 
 ---
 
 ## Avenirs Workflows
 
-The repository [`avenirs-workflows`](https://github.com/avenirs-esr/avenirs-workflows){:target="_blank"} centralizes the organisation's CI/CD: 21 reusable workflows and 50 composite actions, consumed as `@main`.
+The repository [`avenirs-workflows`](https://github.com/avenirs-esr/avenirs-workflows){:target="_blank"} centralizes the organisation's CI/CD: 23 reusable workflows and 48 composite actions, consumed as `@main`.
 
 ```
 uses: avenirs-esr/avenirs-workflows/.github/workflows/<workflow>.yaml@main
@@ -110,7 +111,7 @@ Workflows by domain, User Story lifecycle, release chain and required variables/
 
 ## Node.js version upgrades[⇧](#table-of-contents)
 
-A Node.js upgrade must keep **local development, CI jobs, self-hosted deployment commands, and Docker builders** aligned. Changing `.nvmrc` alone does not update the other execution environments.
+A Node.js upgrade must keep **local development, CI jobs, self-hosted deployment commands, and the Docker images of the fronts** aligned. Changing `.nvmrc` alone does not update the other execution environments.
 
 The examples below use the **Node.js 22 → 24 migration**. For a future upgrade, replace the target major consistently and recheck tooling compatibility. This procedure covers runtime migration, **not a general dependency upgrade or a deployment-process redesign**.
 
@@ -124,7 +125,7 @@ Coordinate the migration across these repositories:
 | `avenirs-cofolio-client` | Cofolio application, local tooling, quality checks, accessibility, and E2E tests. |
 | `avenirs-cofolio-backoffice-client` | Backoffice application, local tooling, quality checks, and accessibility. |
 | `avenirs-workflows` | Shared Node setup, reusable workflows, composite actions, and server-side runtime selection. |
-| `srv-dev` | Docker builder images, image-version defaults, and application build contexts. |
+| Front repositories | `Dockerfile` of each front (`ARG NODE_VERSION`), built and published by the `docker-image-workflow` of their CI. srv-dev only pulls the images and is not involved. |
 
 Before editing:
 
@@ -171,23 +172,16 @@ DSAV, Cofolio, and Backoffice normally consume shared workflows through `@main`.
 
 Confirm the selected Node version in the actual CI logs. A green check or a workflow name does not prove which runtime was used. GitHub's internal JavaScript-action runtime is also distinct from the Node runtime used by the application's build commands.
 
-### Align Docker builders in srv-dev
+### Align the Docker images of the fronts
 
-For the Cofolio builder, update both sources of the image version:
-
-- `services/avenirs-portfolio/Dockerfile-avenirs-cofolio-client`: `ARG NODE_ALPINE_VERSION=24-alpine`.
-- `scripts/srv-dev-env.sh`: `NODE_ALPINE_VERSION_DEFAULT="24-alpine"`.
-
-Trace the complete chain: **source default → bootstrap-generated environment → Compose build argument → Dockerfile `FROM`**. Compose can override the Dockerfile default, so changing only the Dockerfile is insufficient. Do not hand-edit generated `.env` files or expose their secrets; use the existing regeneration process during the planned rollout.
-
-Audit the Backoffice build/deployment path as well. Locate its actual Dockerfile, source checkout, and runtime arguments rather than assuming that it shares Cofolio's builder. Leave Node images used by unrelated services unchanged unless they are explicitly in scope.
+Each front repository builds its own image with a multi-stage `Dockerfile`: a Node build stage, then an nginx image. Update the Node version in the `Dockerfile` of each front (`ARG NODE_VERSION=24-alpine`); there is no other source of this version, and srv-dev only pulls the published image.
 
 For a build-only verification:
 
-- Check the actual frontend ref inside the `srv-dev` submodule used as the build context; a standalone checkout or infrastructure branch does not select that ref.
-- Build the existing Dockerfile directly with the target Node image argument and a dedicated local verification tag. Use the environment files required by the normal build; do not fabricate configuration.
-- Confirm installation, type checking, lint, and asset generation succeed, then validate the final image. Inspect Node/npm in the **builder stage**, not in the final nginx image.
-- Record the tested source revision and image architecture. An ARM64 build does not validate AMD64.
+- Build the `Dockerfile` locally with the target Node version and a dedicated tag (`local`), or rely on the image build of the pull request (built, not published).
+- Confirm installation, type checking, lint, and asset generation succeed, then validate the final image. Inspect Node/npm in the **build stage**, not in the final nginx image.
+- To run it in srv-dev, set the image tag of the front to `local` in `.env`, then `docker compose up -d <front>`.
+- Images are published for linux/amd64 and linux/arm64: an ARM64 local build does not validate AMD64.
 
 ### Validate the migration
 
@@ -200,7 +194,7 @@ Run checks with the selected Node in each repository. Use its current manifest a
 | DSAV | Run the **full** package build, including declaration generation and alias rewriting; also run `npm run storybook:build` and `npm run docs:build`. |
 | Cofolio E2E package | Install dependencies in `e2e/`, install the required browsers, and run the applicable E2E scenarios and report-merging path. |
 | Shared CI | Validate workflow syntax and inspect completed quality, test, accessibility, and applicable E2E jobs for target-runtime evidence. |
-| srv-dev | Exercise the real Docker build and check the resulting image without deploying it. |
+| Front images | Check the image build of the pull request (`docker-image-workflow`, built but not published) and the Node version of its build stage. |
 
 ### Merge and rollout order
 
@@ -209,7 +203,7 @@ Coordinate merges and releases in this order:
 1. **Shared workflows:** merge the validated runtime changes to `avenirs-workflows/main`.
 2. **Permanent workflow refs:** restore temporary consumers and nested shared refs to `@main`; rerun checks on the final application and DSAV revisions and verify Node in the logs.
 3. **DSAV:** merge to `develop`, then publish through the normal release process. Verify the package and documentation publication; do not trigger a real release merely as a smoke test.
-4. **srv-dev:** make the validated Docker/default-version changes available through the existing infrastructure rollout **before deploying either migrated application**. Check the branch/tag actually selected on the server: merging infrastructure to `develop` does not update a server pinned to another ref.
+4. **Front images:** the `Dockerfile` change ships with the application change: the CI of the front repository builds and publishes the new image, and the servers pull it at the next deployment. Nothing changes in srv-dev.
 5. **Cofolio and Backoffice:** if a new DSAV release is required, explicitly update each consumer's dependency/lockfile and revalidate. Merge the applications only once their CI and deployment builders use the target runtime, then verify the deployed revisions and basic frontend/API behavior.
 
 Before closing the migration, confirm that no temporary workflow refs remain, runtime settings agree across all five repositories, required checks and image builds have passed, and documentation reflects the selected version. Keep unrelated dependency upgrades and deployment redesigns out of the migration.
@@ -255,7 +249,7 @@ sudo find /opt/avenirs-dev -type d -exec chmod g+s {} \;
 # Allow $SRV_RUNNER_USER passwordless sudo for everything (use with caution)
 sudo bash -c 'cat >/etc/sudoers.d/99-$SRV_RUNNER_USER-all <<EOF
 Defaults:$SRV_RUNNER_USER !requiretty
-Defaults:$SRV_RUNNER_USER env_keep += "JASYPT_ENCRYPTOR_PASSWORD JAVA_HOME M2_HOME NVM_DIR SDKMAN_DIR NODE_OPTIONS"
+Defaults:$SRV_RUNNER_USER env_keep += "NVM_DIR NODE_OPTIONS"
 $SRV_RUNNER_USER ALL=(ALL) NOPASSWD:ALL
 EOF'
 sudo chmod 0440 /etc/sudoers.d/99-$SRV_RUNNER_USER-all
@@ -277,21 +271,14 @@ mkdir -p ~/actions-runner && cd ~/actions-runner
 **Environment variable (already in $SRV_RUNNER_USER):**
 
 ```bash
-# Install all dependencies that $SRV_RUNNER_USER will need (Java, Maven, Node).
-curl -s "https://get.sdkman.io" | bash
-source "$HOME/.sdkman/bin/sdkman-init.sh"
-sdk install java 21.0.4-oracle
-sdk default java 21.0.4-oracle
-sdk install maven 3.9.9
-sdk default maven 3.9.9
-
+# The services are Docker images: the runner needs Docker (docker group, see above) and Node,
+# used by the deploy-on-server action to update deployment.conf and the image tags.
+# Java, Maven and SDKMAN are not needed anymore.
 export NVM_DIR="$HOME/.nvm"
 curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.39.7/install.sh | bash
   . "$NVM_DIR/nvm.sh"
 nvm install --lts
 nvm alias default "lts/*"
-
-echo "export JASYPT_ENCRYPTOR_PASSWORD='your-secret-value'" >> ~/.bashrc
 
 ```
 **Git configuration (already in $SRV_RUNNER_USER):**
@@ -299,12 +286,6 @@ echo "export JASYPT_ENCRYPTOR_PASSWORD='your-secret-value'" >> ~/.bashrc
 ```bash
 git config --global --add safe.directory /opt/avenirs-dev/avenirs-deployment
 git config --global --add safe.directory /opt/avenirs-dev/srv-dev
-git config --global --add safe.directory /opt/avenirs-dev/srv-dev/services/apisix/apisix-docker
-git config --global --add safe.directory /opt/avenirs-dev/srv-dev/services/apisix/apisix-dashboard
-git config --global --add safe.directory /opt/avenirs-dev/srv-dev/services/avenirs-portfolio/avenirs-portfolio-security
-git config --global --add safe.directory /opt/avenirs-dev/srv-dev/services/avenirs-portfolio/avenirs-cofolio-client
-git config --global --add safe.directory /opt/avenirs-dev/srv-dev/services/avenirs-portfolio/avenirs-cofolio-api
-git config --global --add safe.directory /opt/avenirs-dev/srv-dev/services/cas/cas-overlay-template
 
 exit
 
@@ -343,7 +324,8 @@ cd /opt/$SRV_RUNNER_USER/actions-runner
 > **Troubleshooting**
 > - **Docker socket**: “Permission denied” → add `$SRV_RUNNER_USER` to **`docker`** and restart the service.
 > - **Git dubious ownership** → ensure files under `/opt/avenirs-dev` are owned by `$SRV_RUNNER_USER:deploy` (if a deploy group axist), avoid root-owned files.
-> - **All tools** not found → ensure environment variables are preserved when using `sudo` (e.g. `JAVA_HOME`, `M2_HOME`, `NVM_DIR`, `SDKMAN_DIR`, etc.).
+> - **node** not found → ensure `NVM_DIR` is preserved when using `sudo`.
+> - **A deployment runs old scripts** → a clone in `/opt/avenirs-dev` has local modifications: the `git pull` is refused and ignored. Keep the clones clean (see [Deployment](../deployment/#troubleshooting)).
 
 ---
 
@@ -369,7 +351,9 @@ Trigger: every merge of a Pull Request into `develop`. Each repository that impa
 Process:
 - The deployment job runs on the **srv-dev** self-hosted runner
 - The server-side deployment script from `avenirs-deployment` is executed
-- Docker images and containers are refreshed accordingly
+- The new `develop` images are pulled and the changed containers are recreated
+
+> The deployment starts on the merge, in parallel with the CI that builds the new `develop` image: if it finishes first, the previous image is deployed. Run the deployment again once the image is published.
 
 This ensures that **srv-dev always reflects the latest validated develop state**.
 
@@ -436,7 +420,7 @@ This guarantees:
 Recette is deployed **manually only**, in two steps started from `srv-dev`:
 
 1. `create-release-workflow` tags the `develop` HEAD of every repository and creates the sprint release (e.g. `0.14.0-rc`).
-2. `manual-deploy-workflow` resolves the tags of the sprint, rewrites `deployment.conf` on the target server and runs the deployment through `avenirs-deployment`.
+2. `manual-deploy-workflow` resolves the tags of the sprint, writes the image tag of each repository in the `.secrets.env` of the target server and runs the deployment through `avenirs-deployment`. The images were built once, at the tag, by the CI of each repository.
 
 Details: [CI/CD workflows](../workflows/#release-and-deploy-chain).
 
@@ -486,7 +470,7 @@ Examples:
 Secrets are stored in:
 
 - GitHub Secrets (workflow execution)
-- Vaultwarden (server access, VPN, SSH keys, deployment credentials)
+- Vaultwarden (server access, VPN, SSH keys, deployment credentials, `.env` and `.secrets.env` of each server)
 
 Commonly used secrets/variables:
 
@@ -494,5 +478,5 @@ Commonly used secrets/variables:
 - `SRV_RUNNER_USER`
 - `SRV_BASE_PATH`
 - `SRV_DEPLOY_CMD` / `SRV_UPDATE_DEPLOYMENT_CMD` (if used by the deployment composite/action)
-- `JASYPT_ENCRYPTOR_PASSWORD`
+- `IMAGE_TAGS_FILE` (variable): file of the server where the deployment writes the image tags (`.secrets.env` of avenirs-deployment)
 - VPN `.ovpn` file and SSH keys
