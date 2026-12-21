@@ -81,7 +81,7 @@ APISIX runs in **standalone** mode and is the only entry point, on ports 80 and 
 PostgreSQL creates one role and one database per service on its first start, with `services/postgresql/init/10-avenirs-databases.sh` (mounted in `/docker-entrypoint-initdb.d`, passwords from `.secrets.env`). The role of each service owns its database and has no other right.
 
 - **Migrations**: each service applies its Liquibase changelogs at startup.
-- **Seeders**: api, back-office, interoperability and security fill an empty database with demo data when `AVENIRS_PORTFOLIO_SEEDER_ENABLED` is true (developer machines and dev; false on qualif and recette). The sample files ship in the api image and are copied into the `srv-dev_file-storage` volume when it is created.
+- **Demo data**: api, back-office and security load their [dataset](../demo-dataset/) into an empty database when `AVENIRS_PORTFOLIO_SEEDER_ENABLED` is true (developer machines and dev; false on qualif and recette). The api writes its sample documents into the active storage.
 - **Connections**: without a password only from inside the container; any network connection, including the published port 65432, needs the password of the role.
 
 `<service>` is one of `api`, `back-office`, `interoperability`, `statistics`, `security`:

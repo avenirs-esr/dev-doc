@@ -121,7 +121,7 @@ This repository depends on files, service names and volumes defined in srv-dev. 
 | Service names | `avenirs-portfolio-<service>`, `avenirs-cofolio-client`, `postgresql-primary` |
 | Container `avenirs-apisix` | `apisix reload` after each swap (zero-downtime) |
 | `/docker-entrypoint-initdb.d/10-avenirs-databases.sh drop <service>`, then `create <service>` | Reset of a database (`RESET_DB=true`) |
-| Volume `srv-dev_file-storage` | Recreated with the database of the api, to put the seed files back |
+| Volume `srv-dev_file-storage` | Recreated with the database of the api, which writes its sample documents again at startup |
 
 Host prerequisites: git, jq, openssl, curl, flock, Docker with Compose v2 (≥ 2.24.4 for zero-downtime), user in the `docker` group. Node, Java and Maven are not needed anymore.
 

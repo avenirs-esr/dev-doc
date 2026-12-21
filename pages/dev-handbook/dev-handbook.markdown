@@ -473,7 +473,7 @@ cp .secrets.env.example .secrets.env    # then fill in the values (Vaultwarden)
 docker compose up -d
 ```
 
-The first start pulls the images and creates the databases; the services apply their migrations and fill the databases with demo data (seeders). Then check:
+The first start pulls the images and creates the databases; the services apply their migrations and fill the databases with [demo data](../demo-dataset/). Then check:
 
 | URL | Expected |
 |---|---|

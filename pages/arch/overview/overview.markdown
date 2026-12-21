@@ -82,7 +82,7 @@ flowchart LR
       MD[model]
     end
     subgraph infrastructure
-      R[adapter/repository, client, seeder] --> E[adapter/model<br/>JPA entities]
+      R[adapter/repository, client, referencedata] --> E[adapter/model<br/>JPA entities]
       TS[Transactional*Service]
     end
     CT --> PI
