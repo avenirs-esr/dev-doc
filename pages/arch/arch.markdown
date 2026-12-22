@@ -18,6 +18,7 @@ order: 5000
 - [Development Environment](../srv-dev/)
 - [srv-dev simplification (2026)](../srv-dev-simplification/)
 - [Demo data as CSV files (2026)](../demo-dataset/)
+- [Back-office split: the platform service (2026)](../platform-service/)
 - [Deployment (avenirs-deployment)](../deployment/)
 - [CI/CD workflows (avenirs-workflows)](../workflows/)
 - [Load tests](../load-tests/)

@@ -507,7 +507,7 @@ The version of each component is the tag of its image, set in `.env` (`develop` 
 
 | Component | Tag variable |
 |---|---|
-| api, back-office, interoperability, statistics, security | `AVENIRS_PORTFOLIO_<SERVICE>_IMAGE_TAG` |
+| api, back-office, platform, interoperability, statistics, security | `AVENIRS_PORTFOLIO_<SERVICE>_IMAGE_TAG` |
 | Cofolio and Backoffice fronts | `AVENIRS_COFOLIO_CLIENT_IMAGE_TAG`, `AVENIRS_COFOLIO_BACKOFFICE_CLIENT_IMAGE_TAG` |
 | CAS, gateway | `AVENIRS_CAS_IMAGE_TAG`, `AVENIRS_GATEWAY_IMAGE_TAG` |
 
