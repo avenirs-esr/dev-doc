@@ -155,7 +155,7 @@ They come after those of the [demo data](../demo-dataset/#pull-requests), in thi
 | Step | Pull request | Content |
 |---|---|---|
 | 1 | [back-office#121](https://github.com/avenirs-esr/avenirs-portfolio-back-office/pull/121){:target="_blank"} | the two blocks separated in the code, internal endpoints |
-| 2 | avenirs-portfolio-platform | the new service |
+| 2 | [platform#1](https://github.com/avenirs-esr/avenirs-portfolio-platform/pull/1){:target="_blank"} | the new service |
 | 3 | [avenirs-workflows#133](https://github.com/avenirs-esr/avenirs-workflows/pull/133){:target="_blank"}, [avenirs-deployment#18](https://github.com/avenirs-esr/avenirs-deployment/pull/18){:target="_blank"}, [srv-dev#170](https://github.com/avenirs-esr/srv-dev/pull/170){:target="_blank"} | image tag, deployment scripts, container, database, copy of the data |
 | 4 | [common#157](https://github.com/avenirs-esr/avenirs-portfolio-common/pull/157){:target="_blank"} | the CI of common also tests platform |
 | 5 | [avenirs-gateway#3](https://github.com/avenirs-esr/avenirs-gateway/pull/3){:target="_blank"}, [api#650](https://github.com/avenirs-esr/avenirs-portfolio-api/pull/650){:target="_blank"} | the requests go to platform |
