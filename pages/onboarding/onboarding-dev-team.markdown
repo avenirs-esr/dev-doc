@@ -105,7 +105,8 @@ Every component has its own repository, which builds and publishes its Docker im
 
 - [avenirs-portfolio-api](https://github.com/avenirs-esr/avenirs-portfolio-api){:target="_blank"}: portfolio domain API.
 - [avenirs-portfolio-security](https://github.com/avenirs-esr/avenirs-portfolio-security){:target="_blank"}: security module (authentication, RBAC).
-- [avenirs-portfolio-back-office](https://github.com/avenirs-esr/avenirs-portfolio-back-office){:target="_blank"}: back-office module.
+- [avenirs-portfolio-back-office](https://github.com/avenirs-esr/avenirs-portfolio-back-office){:target="_blank"}: back-office module (users, institutions, groups).
+- [avenirs-portfolio-platform](https://github.com/avenirs-esr/avenirs-portfolio-platform){:target="_blank"}: settings and contents of the application (tools, terms of use, configurations).
 - [avenirs-portfolio-interoperability](https://github.com/avenirs-esr/avenirs-portfolio-interoperability){:target="_blank"}: connectors and integrations with external systems and APIs.
 - [avenirs-portfolio-statistics](https://github.com/avenirs-esr/avenirs-portfolio-statistics){:target="_blank"}: statistics module.
 - [avenirs-portfolio-common](https://github.com/avenirs-esr/avenirs-portfolio-common){:target="_blank"}: library shared by the services, published on GitHub Packages (see [GitHub Packages access](../dev-handbook/#github-packages-access)).

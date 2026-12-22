@@ -85,7 +85,7 @@ flowchart TB
 
 | | Classic | Zero-downtime |
 |---|---|---|
-| Downtime | restart of the changed containers | ~0 on api, back-office, statistics, security and cofolio-client |
+| Downtime | restart of the changed containers | ~0 on api, back-office, platform, statistics, security and cofolio-client |
 | `RESET_DB=true` | yes | refused |
 | Automatic rollback | no | yes, per service |
 | Unchanged services | left running by Compose | skipped (same image and same configuration) |

@@ -27,7 +27,7 @@ All containers share the network of the Compose project (`srv-dev_default`).
 
 | Component | Repository | Tag variable (default `develop`) |
 |---|---|---|
-| api, back-office, interoperability, statistics, security | `avenirs-portfolio-<service>` | `AVENIRS_PORTFOLIO_<SERVICE>_IMAGE_TAG` |
+| api, back-office, platform, interoperability, statistics, security | `avenirs-portfolio-<service>` | `AVENIRS_PORTFOLIO_<SERVICE>_IMAGE_TAG` |
 | Fronts (`/cofolio/`, `/back-office/`) | avenirs-cofolio-client | `AVENIRS_COFOLIO_CLIENT_IMAGE_TAG`, `AVENIRS_COFOLIO_BACKOFFICE_CLIENT_IMAGE_TAG` |
 | CAS | [avenirs-cas](https://github.com/avenirs-esr/avenirs-cas){:target="_blank"} | `AVENIRS_CAS_IMAGE_TAG` |
 | Gateway (APISIX) | [avenirs-gateway](https://github.com/avenirs-esr/avenirs-gateway){:target="_blank"} | `AVENIRS_GATEWAY_IMAGE_TAG` |
@@ -84,7 +84,7 @@ PostgreSQL creates one role and one database per service on its first start, wit
 - **Demo data**: api, back-office and security load their [dataset](../demo-dataset/) into an empty database when `AVENIRS_PORTFOLIO_SEEDER_ENABLED` is true (developer machines and dev; false on qualif and recette). The api writes its sample documents into the active storage.
 - **Connections**: without a password only from inside the container; any network connection, including the published port 65432, needs the password of the role.
 
-`<service>` is one of `api`, `back-office`, `interoperability`, `statistics`, `security`:
+`<service>` is one of `api`, `back-office`, `platform`, `interoperability`, `statistics`, `security`:
 
 | Need | Command |
 |---|---|
@@ -180,6 +180,7 @@ flowchart LR
     G --> SEC[avenirs-portfolio-security]
     G --> API[avenirs-portfolio-api]
     G --> BO[avenirs-portfolio-back-office]
+    G --> PF[avenirs-portfolio-platform]
     G --> INT[avenirs-portfolio-interoperability]
     G --> ST[avenirs-portfolio-statistics]
     subgraph Data
@@ -188,8 +189,8 @@ flowchart LR
       OS[(opensearch<br/>+ dashboards)]
       MN[(minio<br/>profile minio)]
     end
-    API & BO & INT & ST & SEC --> PG
-    API & BO -.->|files| MN
+    API & BO & PF & INT & ST & SEC --> PG
+    API & PF -.->|files| MN
 ```
 
 Valkey and OpenSearch run next to them as shared services. One-off containers: `avenirs-cas-saml-init` (SAML keys of CAS) and `avenirs-minio-init` (bucket, with the `minio` profile). File storage is a local volume, MinIO or an external S3, chosen in `.env`.
