@@ -152,14 +152,14 @@ The files do not move. Platform reads the same S3 bucket as the back-office, or 
 
 They come after those of the [demo data](../demo-dataset/#pull-requests), in this order:
 
-| Step | Repository | Content |
+| Step | Pull request | Content |
 |---|---|---|
-| 1 | avenirs-portfolio-back-office | the two blocks separated in the code, internal endpoints |
+| 1 | [back-office#121](https://github.com/avenirs-esr/avenirs-portfolio-back-office/pull/121){:target="_blank"} | the two blocks separated in the code, internal endpoints |
 | 2 | avenirs-portfolio-platform | the new service |
-| 3 | avenirs-workflows, avenirs-deployment, srv-dev | image tag, deployment scripts, container, database, copy of the data |
-| 4 | avenirs-portfolio-common | the CI of common also tests platform |
-| 5 | avenirs-gateway, avenirs-portfolio-api | the requests go to platform |
-| 6 | avenirs-portfolio-back-office | removal of the code which moved |
+| 3 | [avenirs-workflows#133](https://github.com/avenirs-esr/avenirs-workflows/pull/133){:target="_blank"}, [avenirs-deployment#18](https://github.com/avenirs-esr/avenirs-deployment/pull/18){:target="_blank"}, [srv-dev#170](https://github.com/avenirs-esr/srv-dev/pull/170){:target="_blank"} | image tag, deployment scripts, container, database, copy of the data |
+| 4 | [common#157](https://github.com/avenirs-esr/avenirs-portfolio-common/pull/157){:target="_blank"} | the CI of common also tests platform |
+| 5 | [avenirs-gateway#3](https://github.com/avenirs-esr/avenirs-gateway/pull/3){:target="_blank"}, [api#650](https://github.com/avenirs-esr/avenirs-portfolio-api/pull/650){:target="_blank"} | the requests go to platform |
+| 6 | [back-office#122](https://github.com/avenirs-esr/avenirs-portfolio-back-office/pull/122){:target="_blank"} | removal of the code which moved |
 
 Steps 1 to 4 change nothing for the users. Step 5 is the switch, and needs the data to be copied first.
 
